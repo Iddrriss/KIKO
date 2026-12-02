@@ -1,0 +1,27 @@
+# Local demo & scratch bundle
+KIKO-demo-and-readme/
+
+# OS & Finder/Explorer artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor & IDE directories
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Packaging, build artifacts & logs
+*.zip
+*.crx
+*.pem
+dist/
+build/
+*.log
+
+# Dependencies & environment files
+node_modules/
+.env
+.env.*
