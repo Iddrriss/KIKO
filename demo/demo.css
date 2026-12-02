@@ -1,0 +1,10 @@
+:root { color-scheme: light; }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; color: #0f172a; background: #f8fafc; }
+h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin-top: 28px; }
+.card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #e0e7ff; color: #3730a3; }
+.expect { background: #ecfdf5; border-left: 4px solid #10b981; padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+button, .btn { font: inherit; font-weight: 600; background: #2563eb; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; text-decoration: none; display: inline-block; }
+textarea { width: 100%; box-sizing: border-box; font: 14px ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid #cbd5e1; }
+code, pre { font: 14px ui-monospace, monospace; background: #f1f5f9; border-radius: 8px; } pre { padding: 12px; overflow-x: auto; }
+a { color: #1d4ed8; } nav a { margin-right: 14px; }

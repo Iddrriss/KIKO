@@ -1,0 +1,9 @@
+{
+  "name": "kiko-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "lab": "node scripts/lab-server.cjs"
+  }
+}

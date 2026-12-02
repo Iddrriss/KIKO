@@ -249,7 +249,7 @@
       h('div', { class: 'field' }, h('label', {}, 'Website monitoring'), sel([['auto', 'Automatic'], ['manual', 'Only when I click KIKO']], s.monitoring, (e) => save({ monitoring: e.target.value }), 'Monitoring mode')),
       h('label', { class: 'toggle' }, 'Animations', h('input', { type: 'checkbox', checked: s.animations !== false, onchange: (e) => save({ animations: e.target.checked }) })),
       h('label', { class: 'toggle' }, 'Protect my clipboard', h('input', { type: 'checkbox', checked: s.protectClipboard !== false, onchange: (e) => save({ protectClipboard: e.target.checked }) })),
-      h('div', { class: 'note' }, 'Prevents deceptive pages from secretly copying malicious commands to your clipboard.'),
+      h('div', { class: 'note' }, 'Swaps a dangerous command a page tries to copy for a harmless note, and warns you. Turn it off to get the warning only.'),
       h('label', { class: 'toggle' }, 'Eyes-closed mode', h('input', { type: 'checkbox', checked: !!s.coverEyes, onchange: (e) => save({ coverEyes: e.target.checked }) })),
       h('p', { class: 'caption' }, 'Optional: shows an on-screen prompt on adult websites with reminders about risky ads.'),
       h('label', { class: 'toggle' }, 'Sounds', h('input', { type: 'checkbox', checked: !!s.sound, onchange: (e) => save({ sound: e.target.checked }) })),
@@ -259,10 +259,12 @@
         h('p', { class: 'caption' }, `Sources: ${(meta.sources || ['Bundled list']).join(', ')}`),
         h('button', { class: 'btn ghost', style: 'margin-top:8px', onclick: (e) => syncThreats(e.target) }, isSyncingIntel ? 'Updating\u2026' : 'Update the list now')
       ),
+      h('div', { class: 'note' }, 'Checks run on your device. The network is used only to update the scam list and, if you choose, for the password leak check.'),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: testTip }, 'Send test tip')),
       tipTestMsg ? h('div', { class: 'note' }, tipTestMsg) : null,
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { view = 'password'; render(); } }, 'Check a password')),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { view = 'extensions'; render(); } }, 'Check my extensions')),
+      h('p', { class: 'caption', style: 'margin-top:10px' }, 'About: KIKO v1.0.0. Includes data from the Public Suffix List (https://publicsuffix.org/), used under the Mozilla Public License 2.0.'),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { view = 'status'; render(); } }, '← Back')));
   }
 
@@ -284,15 +286,20 @@
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: checkExtensions }, 'Check my extensions')), back);
     }
     const list = r.results || [];
+    const alerts = r.alerts || [];
     const loud = list.filter((e) => e.level === 'danger' || e.level === 'caution');
     const quiet = list.length - loud.length;
     const LABEL_EXT = { danger: 'Look closely', caution: 'Powerful' };
+    const changeCards = alerts.slice(0, 3).map((a) => h('section', { class: 'card' },
+      h('div', { class: 'chips' }, h('span', { class: 'chip caution' }, 'New access'), h('b', {}, a.name)),
+      h('p', { class: 'caption' }, a.reasons[0] || 'Gained new permissions since the last check.')));
     const cards = loud.map((e) => h('section', { class: 'card' },
       h('div', { class: 'chips' }, h('span', { class: `chip ${e.level}` }, LABEL_EXT[e.level]), h('b', {}, e.name)),
       h('ul', { class: 'findings' }, e.reasons.filter((x) => x.level !== 'info').slice(0, 3).map((x) => h('li', {}, h('span', {}, x.text))))));
     return h('div', { class: 'view-enter' },
-      h('div', { class: 'top' }, mascot(loud.some((e) => e.level === 'danger') ? 'worried' : 'happy'), h('div', { class: 'bubble' }, h('h1', {}, 'Extension checkup'),
+      h('div', { class: 'top' }, mascot(loud.some((e) => e.level === 'danger') || alerts.length ? 'worried' : 'happy'), h('div', { class: 'bubble' }, h('h1', {}, 'Extension checkup'),
         h('p', {}, loud.length ? `I looked at ${list.length} extensions. ${loud.length} can do a lot, so make sure you trust ${loud.length === 1 ? 'it' : 'them'}.` : `I looked at ${list.length} extensions and none stood out.`))),
+      changeCards,
       cards,
       quiet ? h('p', { class: 'caption' }, `${quiet} other${quiet === 1 ? '' : 's'} have limited access.`) : null,
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => chrome.tabs.create({ url: 'chrome://extensions' }) }, 'Open extensions page')), back);

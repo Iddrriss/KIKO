@@ -132,5 +132,11 @@
   // Cheap first look at a page's title, headings and buttons, so the full text is read only when it could matter.
   const looksLikePrompt = (text) => LURE.test(String(text || '')) || RUN_KEYS.test(String(text || ''));
 
-  root.KikoClickFix = { analyze, scanPage, scoreCommand, pageContext, looksLikePrompt, SAFE_TEXT };
+  const RULE_IDS = [
+    ...RULES.map(([id]) => id),
+    'hidden-characters', 'disguised-comment', 'padded-command',
+    'file-path-trick', 'hidden-payload', 'run-instructions', 'verification-lure'
+  ];
+
+  root.KikoClickFix = { analyze, scanPage, scoreCommand, pageContext, looksLikePrompt, SAFE_TEXT, RULE_IDS };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

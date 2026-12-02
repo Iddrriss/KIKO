@@ -48,7 +48,7 @@ PRIVACY:
 
 ## 3. Single-Purpose Description (Required for Store Review)
 
-> "KIKO is an on-device digital safety companion that analyzes visited websites, links, and clipboard actions locally to explain security risks in plain language without interfering with normal browsing."
+> "KIKO is an on-device digital safety companion that analyzes visited websites, links, and clipboard actions locally to explain security risks in plain language without blocking normal browsing."
 
 ---
 
@@ -67,4 +67,4 @@ PRIVACY:
 ---
 
 ## 5. Privacy Policy
-- Provide the URL where [PRIVACY.md](file:///c:/Users/Oxseeker/Desktop/Desktop/project/KIKO-extension-v0.8.0/PRIVACY.md) is hosted (e.g. on GitHub Pages, GitHub repository, or project website).
+- Provide the URL where PRIVACY.md is hosted (e.g. on GitHub Pages, GitHub repository, or project website).

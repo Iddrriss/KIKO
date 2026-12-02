@@ -14,13 +14,13 @@ KIKO is a privacy-first Chrome extension (Manifest V3) that watches for risky mo
 | **Password check** | Offline password strength check plus an optional breach lookup using k-anonymity (only the first 5 characters of a local SHA-1 hash leave your device). |
 | **Everyday safety tips** | Short everyday and/or developer security tips with configurable frequency and quiet hours, plus an optional eyes-closed mode in Settings. |
 
-## Install locally (Chrome 111+)
+## Try it locally (Chrome 111+)
 
-1. Clone or download this repository.
-2. Open `chrome://extensions` in Chrome.
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and select this repository's root folder (`KIKO-extension-v1.0`).
-5. Pin KIKO from the extensions puzzle-piece menu and complete the short onboarding in the popup.
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and select the `extension/` folder.
+4. Pin KIKO from the extensions puzzle-piece menu and finish the one-screen setup.
+5. *(Optional)* Start the harmless demo pages with `node demo/serve.cjs` and open http://localhost:8080.
 
 ## Privacy and permissions
 
@@ -41,12 +41,15 @@ See [PRIVACY.md](PRIVACY.md) for the full privacy policy and [STORE_LISTING.md](
 - OAuth consent checks explain the permissions being requested, not who is asking or whether a specific third-party app is trustworthy.
 - Rules rely on deterministic heuristics, so false alarms are possible.
 
+## Tests
+
+- **Unit tests:** `npm test` (runs `node --test "tests/*.test.js"`).
+- **Browser tests (Playwright, `NODE_PATH=$(npm root -g)`):** `scripts/e2e*.cjs`, including `scripts/e2e-demo.cjs` which exercises the `demo/` pages against the loaded extension.
+
 ## Project structure
 
-- `manifest.json` — Manifest V3 extension configuration (`minimum_chrome_version`: `111`)
-- `background.js` — Service worker for assessments, alarms, downloads, notifications, and clipboard guard registration
-- `content.js`, `kiko-ui.js`, `mascot.js`, `party.js` — In-page mascot UI, hover link warnings, and assessment overlays
-- `clickfix.js`, `guard-core.js`, `guard-protect.js`, `guard-watch.js`, `page-hooks.js` — ClickFix detection and main-world clipboard protection
-- `lib/` — On-device assessment, URL checks, consent scope analysis, download checks, extension audit, password helper, threat intel cache, progress, and tips
-- `ui/` — Extension popup (`popup.html`, `popup.js`, `popup.css`)
-- `icons/` — Extension toolbar and mascot state icons
+- `extension/` — The shipped Chrome extension (Manifest V3 `manifest.json`, `background.js`, `content.js`, `clickfix.js`, `guard-*.js`, `lib/`, `ui/`, `icons/`)
+- `tests/` — Node unit tests (`*.test.js`) and fixtures
+- `scripts/` — Playwright end-to-end tests (`e2e*.cjs`), lab server, and icon helpers
+- `demo/` — Harmless local test scenes (`node demo/serve.cjs`)
+- `PRIVACY.md`, `STORE_LISTING.md` — Privacy policy and Chrome Web Store submission notes

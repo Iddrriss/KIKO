@@ -20,7 +20,7 @@ const CATEGORY_TEXT = {
 };
 
 // Plain-language reasons for the ClickFix detector's rule names (clickfix.js). Unknown names are ignored.
-const CLICKFIX_TEXT = {
+export const CLICKFIX_TEXT = {
   'hidden-window': 'The command runs in a hidden window, so you could not see what it does.',
   'encoded-command': 'The command is scrambled so nobody can read what it does.',
   'hidden-payload': 'The command hides a second command inside scrambled text.',
@@ -100,27 +100,50 @@ const COPY = {
   }
 };
 
+function sameSite(a, b) {
+  if (globalThis.KikoSite) return globalThis.KikoSite.sameSite(a, b);
+  const ha = String(a || '').toLowerCase().replace(/\.+$/, '');
+  const hb = String(b || '').toLowerCase().replace(/\.+$/, '');
+  return !!ha && ha === hb;
+}
+
+function sameOwner(a, b) {
+  return sameSite(a, b) || !!(globalThis.KikoParty && globalThis.KikoParty.same(a, b));
+}
+
 function pageFindings(page, host) {
   const out = [];
   if (!page) return out;
-  const reg = registrableDomain(host);
+  const quotes = !!(globalThis.KikoParty && globalThis.KikoParty.quotesText(host));
   const add = (id, kind, severity, text) => out.push({ id, kind, severity, text });
 
-  if (page.passwordForm && page.formPostsElsewhere) {
-    add('form-elsewhere', 'heuristic', 'medium',
-      `This page asks for your password but sends it to a different website${page.formHost ? ` (${page.formHost})` : ''}.`);
+  if (page.passwordForm) {
+    const hosts = Array.isArray(page.formHosts)
+      ? page.formHosts.filter((h) => typeof h === 'string' && h)
+      : (page.formHost ? [page.formHost] : []);
+    const foreignHost = hosts.find((h) => !sameSite(host, h));
+    if (foreignHost || (!hosts.length && page.formPostsElsewhere)) {
+      const shown = foreignHost || page.formHost;
+      add('form-elsewhere', 'heuristic', 'medium',
+        `This page asks for your password but sends it to a different website${shown ? ` (${shown})` : ''}.`);
+    }
+    const siteInfo = globalThis.KikoSite ? globalThis.KikoSite.info(host) : null;
+    if (siteInfo && siteInfo.shared && siteInfo.suffix) {
+      add('shared-host-login', 'info', 'info',
+        `This sign-in page is on ${siteInfo.suffix}, a free hosting service where anyone can publish a site. Make sure it is the one you expect.`);
+    }
   }
   if (page.suspiciousFormEndpoint) {
     add('form-webhook', 'heuristic', 'medium', 'What you type here would be sent to a chat or form service, not to a real company.');
   }
-  if (page.urgentScamSignal) {
+  if (page.urgentScamSignal && !quotes) {
     add('urgent-scam', 'heuristic', 'medium', 'The page uses scary pressure (like "your account will be deleted"), a common scam trick.');
   }
-  if (page.fakeSecurityAlert) {
+  if (page.fakeSecurityAlert && !quotes) {
     add('fake-security-alert', 'heuristic', 'medium', 'This page shows a fake-looking security alert to frighten you.');
   }
   if (page.clickfix && typeof page.clickfix === 'object') {
-    const why = (Array.isArray(page.clickfix.reasons) ? page.clickfix.reasons : []).filter((r) => Object.hasOwn(CLICKFIX_TEXT, r)).slice(0, 3);
+    const why = (Array.isArray(page.clickfix.reasons) ? page.clickfix.reasons : []).filter((r) => Object.hasOwn(CLICKFIX_TEXT, r)).slice(0, 6);
     add('clickfix', 'heuristic', 'high', page.clickfix.neutralised
       ? 'This page tried to copy a dangerous command to your clipboard. I swapped it for a harmless note.'
       : 'This page tells you to paste a command into your computer, a trick used to install harmful software.');
@@ -135,18 +158,24 @@ function pageFindings(page, host) {
         `This app wants to ${f.plain.charAt(0).toLowerCase()}${f.plain.slice(1, 120)}.`));
     }
   }
-  const foreign = (page.iframes || []).filter(f => registrableDomain(f.host || '') !== reg);
+  const foreign = (page.iframes || []).filter(f => !sameOwner(host, f.host || ''));
   const hidden = foreign.filter(f => f.hidden);
   if (hidden.length) {
     add('hidden-iframe', 'heuristic', 'low', 'Hidden content from another website is loading on this page.');
   } else if (foreign.length) {
     add('iframes', 'info', 'info', `${foreign.length} thing${foreign.length > 1 ? 's' : ''} from other websites ${foreign.length > 1 ? 'are' : 'is'} shown here (like videos or maps). That's normal.`);
   }
-  if ((page.trackers || []).length) {
-    const t = page.trackers;
+  const trackerSet = new Set(Array.isArray(page.trackers) ? page.trackers : []);
+  if (Array.isArray(page.trackerCandidates)) {
+    for (const c of page.trackerCandidates) {
+      if (c && c.name && c.host && !sameOwner(host, c.host)) trackerSet.add(c.name);
+    }
+  }
+  if (trackerSet.size) {
+    const t = [...trackerSet];
     add('trackers', 'info', 'info', `${t.length} ad or tracking service${t.length > 1 ? 's follow' : ' follows'} what you do here (${t.slice(0, 3).join(', ')}${t.length > 3 ? ', and more' : ''}).`);
   }
-  const n = (page.externalScripts || []).length;
+  const n = (page.externalScripts || []).filter((h) => typeof h === 'string' && !sameOwner(host, h)).length;
   if (n >= 15) add('many-scripts', 'info', 'info', `This page loads extras from ${n} other websites.`);
   return out;
 }
@@ -199,6 +228,11 @@ export function assess({ url, intel = { status: 'unavailable' }, urlFindings, pa
     headline: `An app is asking to do more than sign you in with ${page.consent.provider}.`,
     summary: `Scammers use real-looking "Sign in with ${page.consent.provider}" screens to take over email and files without ever knowing your password.`,
     ...CONSENT_COPY
+  } : (copyKey === 'info' && !ids.has('trackers')) ? {
+    ...COPY.info,
+    summary: ids.has('shared-host-login')
+      ? 'This sign-in page is on a shared hosting service where anyone can publish a site. Check the address before you sign in.'
+      : 'This page loads content from other websites. That\'s common and not dangerous on its own.'
   } : COPY[copyKey];
   const order = { confirmed: 0, heuristic: 1, info: 2 };
   const weight = { high: 0, medium: 1, low: 2, info: 3 };

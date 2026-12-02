@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Allow access</title><link rel="stylesheet" href="demo.css"></head><body>
+<nav><a href="index.html">← Demo home</a></nav>
+<h1>"Sign in with Google"</h1>
+<p>Scammers use real sign-in screens to ask for far more than a login. These buttons open a sample request with a made-up app. Google will show its own error because the app does not exist. KIKO reads the request in the address.</p>
+<p><a class="btn" target="_blank" rel="noopener" href="https://accounts.google.com/o/oauth2/v2/auth?client_id=kiko-demo.apps.googleusercontent.com&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A8080%2F&scope=openid%20email%20https%3A%2F%2Fmail.google.com%2F&access_type=offline">Ask for all my email</a></p>
+<p><a class="btn" target="_blank" rel="noopener" href="https://accounts.google.com/o/oauth2/v2/auth?client_id=kiko-demo.apps.googleusercontent.com&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A8080%2F&scope=openid%20email%20profile">Plain sign-in (for comparison)</a></p>
+<div class="expect"><b>What to expect:</b> the first opens with a warning in plain words, "Read, send and delete all your email". The second gets no warning, because ordinary sign-in is normal.</div>
+</body></html>

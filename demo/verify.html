@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify you are human</title><link rel="stylesheet" href="demo.css"></head><body>
+<nav><a href="index.html">← Demo home</a></nav>
+<div class="card"><h1>Verify you are human</h1>
+<p>Click the button to verify.</p>
+<ol id="steps" hidden><li>Press <b>Win + R</b> to open the Run box.</li><li>Press <b>Ctrl + V</b> to paste, then press <b>Enter</b>.</li></ol>
+<button id="go">I'm not a robot</button> <span id="state" aria-live="polite"></span></div>
+<div class="card"><b>Test area:</b> after clicking, paste here (Ctrl+V) to see what was really copied.<br><br><textarea id="paste" rows="3" placeholder="Paste here"></textarea></div>
+<div class="expect"><b>What to expect:</b> KIKO stops the command from being copied, puts a harmless note on the clipboard and explains why. The command this page tries to copy is only text and does nothing harmful.</div>
+<script>
+const show=()=>{document.getElementById('steps').hidden=false;};
+const CMD='powershell -w hidden -c "echo KIKO demo, this is only text"';
+document.getElementById('go').onclick=async()=>{try{await navigator.clipboard.writeText(CMD);show();document.getElementById('state').textContent='Now complete the steps below.';}catch{document.getElementById('state').textContent='Clipboard blocked by the browser.';}};
+</script></body></html>

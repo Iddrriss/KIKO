@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Getting started with Express</title><link rel="stylesheet" href="demo.css"></head><body>
+<nav><a href="index.html">← Demo home</a></nav>
+<h1>Getting started</h1><p>Install the package, then create your first server.</p>
+<pre id="cmd">npm install express</pre><button id="copy">Copy</button> <span id="done" aria-live="polite"></span>
+<div class="expect"><b>What to expect:</b> the copy works, and KIKO says nothing. A safety tool that nags on normal pages gets switched off.</div>
+<script>document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('cmd').textContent);document.getElementById('done').textContent='Copied.';}catch{document.getElementById('done').textContent='Could not copy.';}};</script>
+</body></html>

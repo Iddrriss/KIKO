@@ -1,14 +1,10 @@
 // Which websites belong to the same company, and which pages only quote text from others.
-// Classic script (loaded before content.js). A page's own companion domains (for Google: gstatic.com,
-// googletagmanager.com, accounts.google.com...) are not "other websites", and search or AI answer pages
-// quote scam wording all the time, so that wording says nothing about the page itself.
+// Runs in the background worker (loaded after site-data.js and site.js).
 (function (root) {
-  const SECOND = new Set(['co', 'com', 'org', 'net', 'gov', 'edu', 'ac']);
   function registrable(host) {
-    const p = String(host || '').toLowerCase().replace(/\.$/, '').split('.');
-    const n = p.length;
-    if (n <= 2) return p.join('.');
-    return SECOND.has(p[n - 2]) && p[n - 1].length === 2 ? p.slice(-3).join('.') : p.slice(-2).join('.');
+    const h = String(host || '').toLowerCase().replace(/\.+$/, '');
+    if (!h) return '';
+    return root.KikoSite ? root.KikoSite.siteOf(h) : h;
   }
 
   // Exact registrable domains only, so a look-alike such as "google.evil.com" never counts.
@@ -29,9 +25,10 @@
 
   // Same site, or two domains of one well-known company.
   function same(a, b) {
+    const sameSite = root.KikoSite ? root.KikoSite.sameSite(a, b) : (!!a && registrable(a) === registrable(b));
+    if (sameSite) return true;
     const ra = registrable(a), rb = registrable(b);
     if (!ra || !rb) return false;
-    if (ra === rb) return true;
     const f = familyOf(ra);
     return !!f && f === familyOf(rb);
   }
