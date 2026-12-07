@@ -1,9 +1,6 @@
 // Real, everyday websites must never trigger a warning. One false alarm on a familiar site costs more trust than it earns.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../extension/site-data.js';
-import '../extension/site.js';
-import '../extension/party.js';
 import { assess } from '../extension/lib/assess.js';
 import { lookup } from '../extension/lib/intel.js';
 

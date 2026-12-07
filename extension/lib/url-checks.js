@@ -31,11 +31,13 @@ export function parseUrl(raw) {
   }
 }
 
-// Registrable domain via the Public Suffix List (worker-only). Fails toward caution if no list is loaded.
+// Registrable domain, approximate (handles common two-part suffixes only).
+const TWO_PART = new Set(['co.uk', 'com.ng', 'org.ng', 'gov.ng', 'edu.ng', 'com.au', 'co.za', 'co.in', 'com.br']);
 export function registrableDomain(hostname) {
-  const h = String(hostname || '').toLowerCase().replace(/\.+$/, '');
-  if (!h) return '';
-  return globalThis.KikoSite ? globalThis.KikoSite.siteOf(h) : h;
+  const parts = hostname.toLowerCase().replace(/\.$/, '').split('.');
+  if (parts.length <= 2) return parts.join('.');
+  const lastTwo = parts.slice(-2).join('.');
+  return TWO_PART.has(lastTwo) ? parts.slice(-3).join('.') : lastTwo;
 }
 
 export function isIpHost(hostname) {

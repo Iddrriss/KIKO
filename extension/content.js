@@ -74,62 +74,28 @@
     signalClickfix('copy-stopped', v.reasons, protectOn);
   }, true);
 
-  let pageQuotesText = false;
-  const siteCache = new Map();
-  async function sitesFor(hosts) {
-    const uniq = [];
-    const seen = new Set();
-    for (const raw of hosts || []) {
-      const h = String(raw || '').toLowerCase().replace(/\.+$/, '');
-      if (!h || h.length >= 256 || seen.has(h)) continue;
-      seen.add(h);
-      uniq.push(h);
-    }
-    const missing = uniq.filter((h) => !siteCache.has(h)).slice(0, 300);
-    if (missing.length) {
-      try {
-        const r = await chrome.runtime.sendMessage({ type: 'site-info', hosts: missing });
-        const map = (r && r.sites) || {};
-        if (siteCache.size + missing.length > 500) siteCache.clear();
-        for (const h of missing) {
-          const entry = map[h];
-          if (entry && typeof entry.site === 'string') siteCache.set(h, { site: entry.site, same: !!entry.same });
-        }
-      } catch { /* extension reloaded */ }
-    }
-    const here = location.hostname.toLowerCase();
-    const out = {};
-    for (const h of uniq) out[h] = siteCache.get(h) || { site: h, same: h === here };
-    return out;
-  }
+  const P = window.KikoParty;
 
   function inspect() {
     const here = location.hostname.toLowerCase();
-    const trackerCandidates = [];
-    const seenTrackers = new Set();
+    const trackers = new Set();
     const scripts = new Set();
     for (const s of document.querySelectorAll('script[src]')) {
       const h = hostOf(s.src);
-      if (!h || h === here) continue;
+      if (!h || P.same(h, here)) continue;
       scripts.add(h);
       const t = trackerFor(h);
-      if (t && !seenTrackers.has(`${h}|${t}`)) {
-        seenTrackers.add(`${h}|${t}`);
-        trackerCandidates.push({ host: h, name: t });
-      }
+      if (t) trackers.add(t);
     }
     for (const img of document.querySelectorAll('img[src],iframe[src]')) {
       const h = hostOf(img.src);
-      const t = h && h !== here ? trackerFor(h) : null;
-      if (t && !seenTrackers.has(`${h}|${t}`)) {
-        seenTrackers.add(`${h}|${t}`);
-        trackerCandidates.push({ host: h, name: t });
-      }
+      const t = h && !P.same(h, here) ? trackerFor(h) : null;
+      if (t) trackers.add(t);
     }
     const iframes = [];
     for (const f of document.querySelectorAll('iframe[src]')) {
       const h = hostOf(f.src);
-      if (h && h !== here) iframes.push({ host: h, hidden: isHidden(f) });
+      if (h && !P.same(h, here)) iframes.push({ host: h, hidden: isHidden(f) });
     }
 
     const SUSPICIOUS_FORM_SERVICES = [
@@ -137,8 +103,7 @@
       'discord.com/api/webhooks', 'api.telegram.org/bot'
     ];
 
-    let passwordForm = false, formHost = '';
-    const formHosts = new Set();
+    let passwordForm = false, formPostsElsewhere = false, formHost = '';
     let suspiciousFormEndpoint = false;
 
     for (const form of document.querySelectorAll('form')) {
@@ -150,10 +115,7 @@
       if (!form.querySelector('input[type="password"]')) continue;
       passwordForm = true;
       const h = hostOf(act || location.href);
-      if (h && h !== here) {
-        if (!formHost) formHost = h;
-        formHosts.add(h);
-      }
+      if (h && h !== here) { formPostsElsewhere = true; formHost = h; }
     }
 
     // Check for urgent pressure / tech support scam language in titles and main headings
@@ -161,16 +123,15 @@
     let urgentScamSignal = false;
     const titleText = document.title || '';
     const headingText = Array.from(document.querySelectorAll('h1, h2, h3')).slice(0, 5).map(el => el.textContent).join(' ');
-    if (!pageQuotesText && (SCAM_PATTERNS.test(titleText) || SCAM_PATTERNS.test(headingText))) {
+    if (!P.quotesText(here) && (SCAM_PATTERNS.test(titleText) || SCAM_PATTERNS.test(headingText))) {
       urgentScamSignal = true;
     }
 
     return {
-      trackerCandidates: trackerCandidates.slice(0, 60),
-      iframes: iframes.slice(0, 30),
+      trackers: [...trackers], iframes: iframes.slice(0, 20),
       externalScripts: [...scripts].slice(0, 50),
-      passwordForm, formHost, formHosts: [...formHosts].slice(0, 10),
-      suspiciousFormEndpoint, urgentScamSignal, fakeSecurityAlert: pageQuotesText ? false : detectFakeAlert(),
+      passwordForm, formPostsElsewhere, formHost,
+      suspiciousFormEndpoint, urgentScamSignal, fakeSecurityAlert: P.quotesText(here) ? false : detectFakeAlert(),
       adultLabel: hasAdultLabel(),
       clickfix: clickfixSignal || pageClickfix()
     };
@@ -221,30 +182,20 @@
 
   // Links: check before the click
   const linkInfo = new Map();          // href -> assessment, worrying links only, capped
-  const redirectInfo = new Map();      // href -> { via, to }, forwarding links only, capped
   const asked = new Set();
+  const TWO_PART = new Set(['co.uk', 'com.ng', 'org.ng', 'gov.ng', 'edu.ng', 'com.au', 'co.za', 'co.in', 'com.br']);
+  const regDomain = (h) => { const p = h.toLowerCase().split('.'); const l2 = p.slice(-2).join('.'); return p.length > 2 && TWO_PART.has(l2) ? p.slice(-3).join('.') : l2; };
   const LOOKS_LIKE_URL = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i;
 
   const SHORTENERS = new Set(['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'is.gd', 'ow.ly', 'cutt.ly', 'rebrand.ly']);
+  const destination = (a) => { try { return regDomain(new URL(a.href).hostname); } catch { return null; } };
 
-  function parseMismatch(a) {
+  function mismatch(a) {
     const t = (a.textContent || '').trim();
     if (t.length > 80 || !LOOKS_LIKE_URL.test(t)) return null;
-    try {
-      const shownHost = new URL(/^https?:/i.test(t) ? t : 'https://' + t).hostname.toLowerCase();
-      const realHost = new URL(a.href).hostname.toLowerCase();
-      return { shownHost, realHost };
-    } catch { return null; }
-  }
-
-  function mismatchWithSites(cand, sites) {
-    if (!cand) return null;
-    const { shownHost, realHost } = cand;
-    const hasBoth = siteCache.has(shownHost) && siteCache.has(realHost);
-    const sShown = sites[shownHost]?.site || shownHost;
-    const sReal = sites[realHost]?.site || realHost;
-    const diff = hasBoth ? sShown !== sReal : shownHost !== realHost;
-    return diff ? { shownHost: sShown, realHost: sReal } : null;
+    let shownHost, realHost;
+    try { shownHost = new URL(/^https?:/i.test(t) ? t : 'https://' + t).hostname; realHost = new URL(a.href).hostname; } catch { return null; }
+    return regDomain(shownHost) !== regDomain(realHost) ? { shownHost: regDomain(shownHost), realHost: regDomain(realHost) } : null;
   }
 
   async function checkLinks(urls) {
@@ -258,10 +209,6 @@
         if (linkInfo.size >= 500) linkInfo.clear();
         linkInfo.set(u, a);
       }
-      for (const [u, rd] of Object.entries((r && r.redirects) || {})) {
-        if (redirectInfo.size >= 500) redirectInfo.clear();
-        redirectInfo.set(u, rd);
-      }
     } catch { /* extension reloaded */ }
   }
   function externalLinks(scope) {
@@ -272,32 +219,25 @@
     return out;
   }
 
-  let chipHandle = null, hoverTimer = null, hoverSeq = 0;
-  const clearChip = () => { hoverSeq++; clearTimeout(hoverTimer); if (chipHandle) { chipHandle.close(); chipHandle = null; } };
+  let chipHandle = null, hoverTimer = null;
+  const clearChip = () => { clearTimeout(hoverTimer); if (chipHandle) { chipHandle.close(); chipHandle = null; } };
   const anchorOf = (t) => t && t.closest ? t.closest('a[href]') : null;
 
   document.addEventListener('mouseover', (e) => {
     const a = anchorOf(e.target); if (!a || !/^https?:/i.test(a.href)) return;
-    const seq = ++hoverSeq;
-    const linksP = checkLinks([a.href]);
-    let destHost = '';
-    try { destHost = new URL(a.href).hostname.toLowerCase(); } catch { /* ignore */ }
-    const cand = parseMismatch(a);
-    const sitesP = sitesFor([destHost, cand?.shownHost, cand?.realHost].filter(Boolean));
+    checkLinks([a.href]);
     clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(async () => {
-      const [sites] = await Promise.all([sitesP, linksP]);
-      if (seq !== hoverSeq) return;
-      const bad = linkInfo.get(a.href), mm = mismatchWithSites(cand, sites), rd = redirectInfo.get(a.href);
-      let text = null, level = 'caution', expr = 'worried';
+    hoverTimer = setTimeout(() => {
+      const bad = linkInfo.get(a.href), mm = mismatch(a);
+      let text = null, level = 'caution', expr = 'worried', rd;
       if (bad && bad.tier === 'center') { text = 'Careful! This link leads to a risky website.'; level = 'danger'; expr = 'panic'; }
       else if (mm) { text = `This link says "${mm.shownHost}" but really goes to ${mm.realHost}.`; }
       else if (bad) { text = `This link looks suspicious. It leads to ${bad.domain}.`; }
-      else if (rd) { text = `This link goes through ${rd.via} first and ends up at ${rd.to}, so the address shown is not where you land.`; level = 'info'; expr = 'curious'; }
-      else if (destHost) {
-        const info = siteCache.has(destHost) ? sites[destHost] : { site: destHost, same: false };
-        if (info.site && SHORTENERS.has(info.site)) { text = 'This is a shortened link, so the real website is hidden until you open it.'; }
-        else if (info.site && !info.same) { text = `Goes to ${info.site}, a different website from this one.`; level = 'info'; expr = 'curious'; }
+      else if ((rd = P.redirectTarget(a.href, location.hostname))) { text = `This link goes through ${rd.via} first and ends up at ${rd.to}, so the address shown is not where you land.`; level = 'info'; expr = 'curious'; }
+      else {
+        const dest = destination(a);
+        if (dest && SHORTENERS.has(dest)) { text = 'This is a shortened link, so the real website is hidden until you open it.'; }
+        else if (dest && dest !== regDomain(location.hostname)) { text = `Goes to ${dest}, a different website from this one.`; level = 'info'; expr = 'curious'; }
       }
       if (text) { clearChip(); chipHandle = KikoUI.chip({ text, level, expression: expr, rect: a.getBoundingClientRect() }); }
     }, 220);
@@ -376,7 +316,6 @@
     chrome.runtime.sendMessage({ type: 'page-config' }, (r) => {
       void chrome.runtime.lastError;
       protectOn = !r || r.protectClipboard !== false;
-      pageQuotesText = !!(r && r.quotesText);
     });
   } catch { /* extension reloaded */ }
 

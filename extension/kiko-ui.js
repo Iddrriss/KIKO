@@ -24,7 +24,6 @@
     .chip.amber { background: #fff4e0; color: #93370d; }
     p.sum { margin: 10px 0 12px; color: #3a4766; line-height: 1.5; font-size: 15px; }
     .why { text-align: left; background: #f3f6ff; border-radius: 16px; padding: 6px 14px; margin: 0 0 14px; }
-    .why-title { font-size: 12px; font-weight: 800; color: #3a4766; padding: 4px 0 2px; }
     .row { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid #e0e8fb; font-size: 14px; line-height: 1.4; animation: rise .4s both; }
     .row:first-child { border-top: 0; }
     .tag { flex: none; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 7px; margin-top: 1px; background: #eaf0ff; color: #2f6bff; }
@@ -107,10 +106,7 @@
     const hero = h('div', 'hero'); hero.append(mascot(o.expression || a.expression || 'panic', 128));
     const chip = h('span', 'chip', a.domain || ''); const chipWrap = h('div'); chipWrap.append(chip);
     const sum = h('p', 'sum', o.summary || a.summary);
-    const maxWhy = (a.findings || []).some((f) => f.id === 'clickfix') ? 6 : 3;
-    const rows = findingRows(a.findings, maxWhy);
-    const why = h('div', 'why');
-    if (rows.length) why.append(h('div', 'why-title', 'Why am I seeing this?'), ...rows);
+    const why = h('div', 'why'); why.append(...findingRows(a.findings, 3));
     const go = h('button', 'go', o.primaryLabel || 'Take me to safety');
     go.onclick = () => { m.close(); o.onBack && o.onBack(); };
     const more = h('button', 'link', o.secondaryLabel || 'Show me the site anyway');

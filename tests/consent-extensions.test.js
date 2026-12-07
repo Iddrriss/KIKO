@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkConsentUrl, consentCarryOver } from '../extension/lib/consent.js';
-import { auditExtension, diffExtensionSnapshots } from '../extension/lib/extensions.js';
+import { auditExtension } from '../extension/lib/extensions.js';
 
 const G = (scope, extra = '') => `https://accounts.google.com/o/oauth2/v2/auth?client_id=x&response_type=code&scope=${encodeURIComponent(scope)}${extra}`;
 const MS = (scope) => `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=x&scope=${encodeURIComponent(scope)}`;
@@ -89,23 +89,4 @@ test('GitHub consent: powerful scopes explained, routine ones silent, other gith
   assert.equal(checkConsentUrl('https://github.com/login/oauth/authorize?client_id=abc'), null);
   assert.equal(checkConsentUrl('https://github.com/anthropics/repo?scope=repo'), null);
   assert.equal(checkConsentUrl('https://github.com.evil.test/login/oauth/authorize?scope=repo'), null);
-});
-
-test('extensions: detects when an existing extension gains powerful permissions or all-site access', () => {
-  const base = [store(['storage'], ['https://example.com/*'], { id: 'ext1', name: 'Helper' })];
-  const { nextMap, alerts: initialAlerts } = diffExtensionSnapshots({}, base, 'self');
-  assert.deepEqual(initialAlerts, [], 'initial baseline produces no change alerts');
-  assert.ok(nextMap.ext1 && Array.isArray(nextMap.ext1.permissions));
-
-  // Unchanged extension produces no alert
-  assert.deepEqual(diffExtensionSnapshots(nextMap, base, 'self').alerts, []);
-
-  // Gains all-sites + cookies -> alerts
-  const upgraded = [store(['storage', 'cookies'], ALL, { id: 'ext1', name: 'Helper' })];
-  const { alerts } = diffExtensionSnapshots(nextMap, upgraded, 'self');
-  assert.equal(alerts.length, 1);
-  assert.equal(alerts[0].id, 'ext1');
-  assert.equal(alerts[0].gainedAllSites, true);
-  assert.ok(alerts[0].gainedPermissions.includes('cookies'));
-  assert.ok(alerts[0].reasons.length >= 2);
 });

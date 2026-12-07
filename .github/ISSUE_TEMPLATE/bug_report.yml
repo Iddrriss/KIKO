@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a reproducible problem with KIKO.
+body:
+  - type: markdown
+    attributes:
+      value: Please remove private URLs, credentials, and personal information before submitting.
+  - type: input
+    id: version
+    attributes:
+      label: KIKO version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: chrome
+    attributes:
+      label: Chrome version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add sanitized screenshots or console messages if useful.

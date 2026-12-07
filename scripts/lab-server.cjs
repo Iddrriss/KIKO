@@ -1,5 +1,5 @@
 // KIKO Test Suite Server: A safe local lab to test KIKO against realistic bad sites
-// Usage: node scripts/test-server.cjs [port]
+// Usage: npm run lab (defaults to port 3333; override with PORT)
 const http = require('http');
 
 const PORT = process.env.PORT || 3333;
