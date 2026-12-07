@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../extension/site-data.js';
+import '../extension/site.js';
 import '../extension/party.js';
 
 const P = globalThis.KikoParty;

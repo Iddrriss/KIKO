@@ -54,7 +54,6 @@
       "js": [
         "mascot.js",
         "kiko-ui.js",
-        "party.js",
         "clickfix.js",
         "content.js"
       ],

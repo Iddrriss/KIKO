@@ -57,3 +57,62 @@ export function auditExtension(ext, selfId) {
     caveat: 'This shows what the extension is able to do, not what it does. KIKO cannot see its code.'
   };
 }
+
+const MAX_EXT_SNAPSHOTS = 150;
+
+// Stores only extension id, name, permission names, and all-site flag (never code or page data).
+export function snapshotExtension(ext, selfId) {
+  if (!ext || !ext.enabled || ext.type === 'theme' || ext.id === selfId || ext.installType === 'admin') return null;
+  const permissions = [...new Set((ext.permissions || []).filter((p) => typeof p === 'string'))].sort().slice(0, 60);
+  const allSites = (ext.hostPermissions || []).some((h) => ALL_SITES.test(h));
+  return { id: String(ext.id), name: String(ext.name || ext.id).slice(0, 80), permissions, allSites };
+}
+
+function powerReason(perm, allSites) {
+  if (perm === 'cookies') return allSites ? 'Can now read your login cookies on every site' : 'Can now read cookies on sites it accesses';
+  if (perm === 'scripting') return allSites ? 'Can now inject its own code into any page' : 'Can now run scripts on allowed pages';
+  if (POWERS[perm] && POWERS[perm][0] !== 'info') return POWERS[perm][1];
+  return null;
+}
+
+export function detectPermissionIncrease(prevSnap, currExt, selfId) {
+  if (!prevSnap) return null;
+  const curr = snapshotExtension(currExt, selfId);
+  if (!curr) return null;
+  const prevPerms = new Set(Array.isArray(prevSnap.permissions) ? prevSnap.permissions : []);
+  const gainedAllSites = !prevSnap.allSites && curr.allSites;
+  const gainedPowerful = [];
+  const reasons = [];
+  if (gainedAllSites) reasons.push('Can now read and change every site you visit');
+  for (const p of curr.permissions) {
+    if (prevPerms.has(p)) continue;
+    const isStrong = STRONG.includes(p) || (POWERS[p] && POWERS[p][0] !== 'info');
+    if (isStrong) {
+      gainedPowerful.push(p);
+      const r = powerReason(p, curr.allSites);
+      if (r) reasons.push(r);
+    }
+  }
+  if (!gainedAllSites && !gainedPowerful.length) return null;
+  return {
+    id: curr.id,
+    name: curr.name,
+    gainedAllSites,
+    gainedPermissions: gainedPowerful,
+    reasons
+  };
+}
+
+export function diffExtensionSnapshots(prevMap, extensions, selfId) {
+  const prev = prevMap && typeof prevMap === 'object' ? prevMap : {};
+  const nextMap = {};
+  const alerts = [];
+  for (const ext of (extensions || []).slice(0, MAX_EXT_SNAPSHOTS)) {
+    const snap = snapshotExtension(ext, selfId);
+    if (!snap) continue;
+    nextMap[snap.id] = snap;
+    const inc = detectPermissionIncrease(prev[snap.id], ext, selfId);
+    if (inc) alerts.push(inc);
+  }
+  return { nextMap, alerts };
+}

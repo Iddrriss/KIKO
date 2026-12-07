@@ -1,14 +1,19 @@
 // KIKO background service worker: event orchestration, assessments, notifications, and alarms.
 
+import './site-data.js';
+import './site.js';
+import './party.js';
+
 import { assess, isSerious, isNotable } from './lib/assess.js';
 import { lookup, syncRemoteIntel, loadCachedIntel, getThreatIntelMeta } from './lib/intel.js';
+import { syncSuffixList, loadCachedSuffixList } from './lib/suffix-sync.js';
 import { shouldShowTip, pickTip } from './lib/tips.js';
 import { awardXp, DEFAULT_PROGRESS } from './lib/progress.js';
 import { parseUrl, checkUrl } from './lib/url-checks.js';
 import { assessDownload } from './lib/downloads.js';
 import { isAdultSite } from './lib/adult-site.js';
 import { checkConsentUrl, consentCarryOver } from './lib/consent.js';
-import { auditExtension } from './lib/extensions.js';
+import { auditExtension, snapshotExtension, detectPermissionIncrease, diffExtensionSnapshots } from './lib/extensions.js';
 
 const DEFAULT_SETTINGS = {
   onboarded: false,
@@ -106,6 +111,7 @@ function checkLinkBatch(urls) {
 }
 
 let intelReady = loadCachedIntel().catch(() => {});
+let pslReady = loadCachedSuffixList().catch(() => {});
 
 // Downloads
 chrome.downloads.onCreated.addListener(async (item) => {
@@ -127,6 +133,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (info.status !== 'loading' || !tab.url || !parseUrl(tab.url)) return;
   await intelReady;
+  await pslReady;
   const s = await settings();
   if (s.monitoring !== 'auto') { await setToolbar(tabId, 'clear'); return; }
   const consent = await consentFor(tabId, tab.url);
@@ -178,6 +185,7 @@ const handlers = {
   async 'page-report'(msg, sender) {
     if (!fromPageScript(sender) || !parseUrl(sender.tab.url)) return {};
     await intelReady;
+    await pslReady;
     const s = await settings();
     if (s.monitoring !== 'auto' && !msg.manual) return { skipped: true };
     const url = sender.tab.url;
@@ -200,14 +208,48 @@ const handlers = {
 
   async 'page-config'(msg, sender) {
     if (!fromPageScript(sender)) return {};
-    return { protectClipboard: (await settings()).protectClipboard };
+    await pslReady;
+    const u = parseUrl(sender.tab.url);
+    const host = u ? u.hostname : '';
+    return {
+      protectClipboard: (await settings()).protectClipboard,
+      site: host ? globalThis.KikoSite.siteOf(host) : '',
+      quotesText: host ? globalThis.KikoParty.quotesText(host) : false
+    };
+  },
+
+  async 'site-info'(msg, sender) {
+    if (!fromPageScript(sender) || !parseUrl(sender.tab.url)) return { sites: {} };
+    await pslReady;
+    const pageHost = parseUrl(sender.tab.url).hostname;
+    const raw = Array.isArray(msg.hosts) ? msg.hosts : [];
+    const hosts = [];
+    for (const h of raw) {
+      if (typeof h === 'string' && h.length > 0 && h.length < 256) hosts.push(h.toLowerCase());
+      if (hosts.length >= 300) break;
+    }
+    const sites = {};
+    for (const h of [...new Set(hosts)]) {
+      sites[h] = { site: globalThis.KikoSite.siteOf(h), same: globalThis.KikoSite.sameSite(h, pageHost) };
+    }
+    return { sites };
   },
 
   async 'check-links'(msg, sender) {
-    if (!fromPageScript(sender) || !Array.isArray(msg.urls)) return { results: {} };
+    if (!fromPageScript(sender) || !Array.isArray(msg.urls)) return { results: {}, redirects: {} };
     await intelReady;
+    await pslReady;
     const urls = msg.urls.filter((u) => typeof u === 'string' && u.length <= MAX_URL_LENGTH).slice(0, MAX_LINKS);
-    return { results: (await settings()).monitoring === 'auto' ? checkLinkBatch(urls) : {} };
+    if ((await settings()).monitoring !== 'auto') return { results: {}, redirects: {} };
+    const pageHost = parseUrl(sender.tab.url)?.hostname || '';
+    const redirects = {};
+    if (pageHost) {
+      for (const url of urls) {
+        const rd = globalThis.KikoParty.redirectTarget(url, pageHost);
+        if (rd) redirects[url] = rd;
+      }
+    }
+    return { results: checkLinkBatch(urls), redirects };
   },
 
   async 'cancel-download'(msg, sender) {
@@ -238,6 +280,7 @@ const handlers = {
   async 'get-state'(msg, sender) {
     if (!fromOwnPage(sender)) return {};
     await intelReady;
+    await pslReady;
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     let a = tab ? await loadAssessment(tab.id) : null;
     if (!a && tab?.url && parseUrl(tab.url)) a = assess({ url: tab.url, intel: lookup(tab.url) });
@@ -287,11 +330,13 @@ const handlers = {
   async 'audit-extensions'(msg, sender) {
     if (!fromOwnPage(sender)) return {};
     if (!chrome.management?.getAll) return { granted: false };
+    const all = await chrome.management.getAll();
+    const { alerts } = await checkExtensionPermissions(all);
     const rank = { danger: 0, caution: 1, info: 2, clear: 3 };
-    const results = (await chrome.management.getAll()).filter((e) => e.enabled)
+    const results = all.filter((e) => e.enabled)
       .map((e) => auditExtension(e, chrome.runtime.id)).filter(Boolean)
       .sort((x, y) => rank[x.level] - rank[y.level]).slice(0, 100);
-    return { granted: true, results };
+    return { granted: true, results, alerts };
   },
 
   // Marks the waiting tip as read. XP is given here, when the person has actually seen it.
@@ -372,18 +417,49 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === 'kiko-sync-intel') {
     intelReady = syncRemoteIntel();
     await intelReady;
+    pslReady = syncSuffixList().catch(() => {});
+    await pslReady;
+    if (chrome.management?.getAll) await checkExtensionPermissions().catch(() => {});
     return;
   }
   if (alarm.name === 'kiko-tip' || alarm.name === 'kiko-tip-first') await deliverTip();
 });
 
-// Warn when a newly added extension is powerful and unreviewed. Only works once the person has allowed
-// KIKO to see their extensions (an optional permission).
+// Extension permission-change alerts (only runs when optional 'management' permission was granted).
+async function checkExtensionPermissions(list = null) {
+  if (!chrome.management?.getAll) return { alerts: [] };
+  const all = list || await chrome.management.getAll();
+  const prev = await get('local', 'extSnapshots', {});
+  const storedAlerts = await get('local', 'extAlerts', []);
+  const { nextMap, alerts: fresh } = diffExtensionSnapshots(prev, all, chrome.runtime.id);
+  const now = Date.now();
+  const tagged = fresh.map((a) => ({ ...a, at: now }));
+  const combined = [...tagged, ...storedAlerts].slice(0, 20);
+  // Skip the write when nothing changed: this runs on every worker start.
+  if (tagged.length || JSON.stringify(nextMap) !== JSON.stringify(prev)) await chrome.storage.local.set({ extSnapshots: nextMap, extAlerts: combined });
+  for (const a of tagged) {
+    chrome.notifications.create(`kiko-ext-upd-${a.id}-${now}`, {
+      type: 'basic', iconUrl: 'icons/worried-128.png', priority: 2,
+      title: 'KIKO: an extension gained new access',
+      message: `${a.name}: ${a.reasons[0]}. Make sure you expected this change.`
+    });
+  }
+  return { alerts: combined };
+}
+
+// Warn when a newly added extension is powerful and unreviewed, or when an existing extension gains
+// powerful access. Only works once the person has allowed KIKO to see their extensions.
 let watchingExtensions = false;
 function watchExtensions() {
   if (watchingExtensions || !chrome.management?.onInstalled) return;
   watchingExtensions = true;
-  chrome.management.onInstalled.addListener((info) => {
+  chrome.management.onInstalled.addListener(async (info) => {
+    const snap = snapshotExtension(info, chrome.runtime.id);
+    if (snap) {
+      const prev = await get('local', 'extSnapshots', {});
+      prev[snap.id] = snap;
+      await chrome.storage.local.set({ extSnapshots: prev });
+    }
     const r = auditExtension(info, chrome.runtime.id);
     if (!r || !r.alert) return;
     chrome.notifications.create(`kiko-ext-${r.id}`, {
@@ -391,6 +467,27 @@ function watchExtensions() {
       title: 'KIKO: a new extension has wide access', message: `${r.name}: ${r.reasons[0].text}. Make sure you meant to add it.`
     });
   });
+  if (chrome.management.onUpdated) {
+    chrome.management.onUpdated.addListener(async (info) => {
+      const prev = await get('local', 'extSnapshots', {});
+      const inc = detectPermissionIncrease(prev[info.id], info, chrome.runtime.id);
+      const snap = snapshotExtension(info, chrome.runtime.id);
+      if (snap) prev[snap.id] = snap;
+      else delete prev[info.id];
+      if (inc) {
+        const storedAlerts = await get('local', 'extAlerts', []);
+        const entry = { ...inc, at: Date.now() };
+        await chrome.storage.local.set({ extSnapshots: prev, extAlerts: [entry, ...storedAlerts].slice(0, 20) });
+        chrome.notifications.create(`kiko-ext-upd-${inc.id}-${Date.now()}`, {
+          type: 'basic', iconUrl: 'icons/worried-128.png', priority: 2,
+          title: 'KIKO: an extension gained new access',
+          message: `${inc.name}: ${inc.reasons[0]}. Make sure you expected this change.`
+        });
+      } else {
+        await chrome.storage.local.set({ extSnapshots: prev });
+      }
+    });
+  }
 }
 watchExtensions();
 chrome.permissions.onAdded.addListener(watchExtensions);
@@ -417,6 +514,7 @@ async function syncGuard() {
 async function initExtension() {
   await syncGuard();
   await intelReady;
+  await pslReady;
   await scheduleTips();
   await scheduleThreatSync();
   const meta = getThreatIntelMeta();

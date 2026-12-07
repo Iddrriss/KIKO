@@ -59,10 +59,10 @@ PRIVACY:
 | `host_permissions` (`http://*/*`, `https://*/*`) | "Required so KIKO can evaluate security indicators (such as Punycode lookalikes, unencrypted password forms, open redirects, and ClickFix scripts) across whatever websites the user chooses to browse. All analysis happens locally on the device; browsing data is never transmitted." |
 | `downloads` | "Used solely to inspect incoming download metadata (such as executable extensions like .exe, .bat, or disguised double extensions like .pdf.exe) to warn the user before opening a potentially harmful file. KIKO never deletes files without explicit user consent." |
 | `scripting` | "Required to register the clipboard guard script in the page's main world at document_start. This neutralizes malicious commands secretly placed on the clipboard by fake verification pages." |
-| `storage` | "Used to persist user settings (e.g. quiet hours, tip topics), XP/badge progress, and cached threat intelligence lists locally on the device." |
-| `alarms` | "Used to schedule periodic cyber safety tips and periodic background updates for the on-device threat intelligence database." |
+| `storage` | "Used to persist user settings (e.g. quiet hours, tip topics), XP/badge progress, and cached threat-intelligence and public-suffix lists locally on the device. If the optional extension checkup is allowed, it also keeps each installed extension's id, name and permission names locally to notice when one gains new access." |
+| `alarms` | "Used to schedule periodic cyber safety tips and periodic background updates for the on-device threat-intelligence database and the public suffix list (downloaded at most weekly, containing no user data)." |
 | `notifications` | "Used to show high-priority desktop alerts when a critical threat or dangerous download is detected, and to deliver scheduled tips." |
-| `management` (Optional) | "Declared as optional. Only requested on-demand when the user clicks 'Check my extensions' to audit the permission scope of installed extensions. It never modifies or disables extensions." |
+| `management` (Optional) | "Declared as optional. Only requested on-demand when the user clicks 'Check my extensions' to audit the permission scope of installed extensions and to notice when one gains new access. It never modifies or disables extensions." |
 
 ---
 

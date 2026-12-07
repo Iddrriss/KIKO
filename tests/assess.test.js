@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../extension/site-data.js';
+import '../extension/site.js';
+import '../extension/party.js';
 import { assess, isSerious } from '../extension/lib/assess.js';
 import { lookup, parseFeed } from '../extension/lib/intel.js';
 import { checkUrl } from '../extension/lib/url-checks.js';

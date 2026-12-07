@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../extension/site-data.js';
+import '../extension/site.js';
 import { isAdultSite } from '../extension/lib/adult-site.js';
 
 const adult = (url, rta) => isAdultSite({ url, rta }).adult;
