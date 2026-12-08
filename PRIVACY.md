@@ -7,7 +7,7 @@ KIKO ("we", "our", or "the extension") is designed with a **privacy-first, local
 ### 1. Data That Never Leaves Your Device
 - **Browsing History:** We do NOT collect, store, or transmit your browsing history. All URL analysis and domain checks are performed entirely inside your browser on your local device.
 - **Form Inputs and Passwords:** KIKO **never** reads, intercepts, logs, or transmits passwords, form inputs, credit card details, or sensitive personal data typed into web pages.
-- **Page Words & Content:** Page text is only read locally when a title or heading resembles an urgent verification prompt (e.g. fake CAPTCHA) or a copied command appears risky. No page content is ever saved or sent over the network.
+- **Page Words & Content:** KIKO checks the page title and first few headings for urgent scam language, and locally checks the text inside large fixed or absolute overlays for fake security-alert wording. It reads full page text only when a page resembles a fake verification prompt or a copied command looks risky. Page text is never saved or sent over the network.
 - **Analytics & Tracking:** KIKO contains zero analytics SDKs, zero tracking pixels, zero telemetry, and zero remote logging endpoints. There is no KIKO backend server.
 
 ### 2. Network Requests That KIKO Makes
@@ -26,7 +26,7 @@ KIKO only makes three types of network requests, all designed with strict privac
    - Your actual password and full hash never leave your computer.
 
 ### 3. Permissions Requested and Why
-- **`host_permissions` (`http://*/*`, `https://*/*`):** Required solely to provide on-page security indicators (warning of lookalike domains, unencrypted login forms, deceptive links, and ClickFix clipboard manipulation) on whichever website you choose to browse.
+- **`host_permissions` (`http://*/*`, `https://*/*`):** Required to provide on-page security indicators (warning of lookalike domains, unencrypted login forms, deceptive links, and ClickFix clipboard manipulation) on the websites where KIKO is allowed to run. You can restrict site access in Chrome's extension details; automatic on-page checks only work on allowed sites.
 - **`storage`:** Used to save your settings (e.g., tip frequency, quiet hours), gamification progress (XP and badges), and local copies of the threat list and the public suffix list on your device. If you have allowed the extension checkup, it also keeps a small local record of each installed extension's id, name and permission names (never its code or any page data) so KIKO can tell you when one gains new access.
 - **`alarms`:** Used to schedule periodic cyber tips and list updates.
 - **`notifications`:** Used to alert you when a high-risk security threat or dangerous download is detected, and to deliver scheduled tips.

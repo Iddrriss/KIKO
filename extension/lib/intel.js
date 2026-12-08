@@ -29,6 +29,9 @@ let activeIntelList = [...BUNDLED_LIST];
 let activeMeta = {
   count: BUNDLED_LIST.length,
   lastSyncAt: null,
+  lastAttemptAt: null,
+  syncStatus: 'never',
+  failedSources: [],
   sources: ['KIKO demo list']
 };
 
@@ -78,7 +81,10 @@ export function setActiveIntel(list, meta = {}) {
     activeIntelList = list;
     activeMeta = {
       count: list.length,
-      lastSyncAt: meta.lastSyncAt || Date.now(),
+      lastSyncAt: meta.lastSyncAt ?? Date.now(),
+      lastAttemptAt: meta.lastAttemptAt ?? meta.lastSyncAt ?? null,
+      syncStatus: meta.syncStatus || (meta.lastSyncAt ? 'ok' : 'never'),
+      failedSources: Array.isArray(meta.failedSources) ? meta.failedSources : [],
       sources: meta.sources || [...new Set(list.map(e => e.source).filter(Boolean))]
     };
   }
@@ -94,10 +100,13 @@ export async function loadCachedIntel(storageArea = null) {
     if (!storage) return activeMeta;
     const data = await storage.get('kiko_threat_intel');
     const cached = data?.kiko_threat_intel;
-    if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+    if (cached && Array.isArray(cached.items)) {
       const combined = [...BUNDLED_LIST, ...cached.items];
       setActiveIntel(combined, {
         lastSyncAt: cached.lastSyncAt,
+        lastAttemptAt: cached.lastAttemptAt,
+        syncStatus: cached.syncStatus,
+        failedSources: cached.failedSources,
         sources: cached.sources
       });
     }
@@ -110,21 +119,28 @@ export async function loadCachedIntel(storageArea = null) {
 export async function syncRemoteIntel({ fetchFn = fetch, timeoutMs = 7000, storageArea = null } = {}) {
   const allFetched = [];
   const successfulSources = [];
+  const failedSources = [];
 
   for (const src of INTEL_SOURCES) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetchFn(src.url, { signal: controller.signal, credentials: 'omit', cache: 'no-store' });
-      if (!res.ok || Number(res.headers?.get?.('content-length') || 0) > MAX_FEED_BYTES) continue;
+      if (!res.ok || Number(res.headers?.get?.('content-length') || 0) > MAX_FEED_BYTES) {
+        failedSources.push(src.name);
+        continue;
+      }
       const text = (await res.text()).slice(0, MAX_FEED_BYTES);
       const items = parseFeed(text, src.name, src.category);
       if (items.length > 0) {
         allFetched.push(...items);
         successfulSources.push(src.name);
+      } else {
+        failedSources.push(src.name);
       }
     } catch {
       // This source failed or timed out; the others still count.
+      failedSources.push(src.name);
     } finally {
       clearTimeout(timer);
     }
@@ -141,9 +157,13 @@ export async function syncRemoteIntel({ fetchFn = fetch, timeoutMs = 7000, stora
       }
     }
 
+    const attemptedAt = Date.now();
     const payload = {
       items: deduped.slice(0, MAX_CACHED),
-      lastSyncAt: Date.now(),
+      lastSyncAt: attemptedAt,
+      lastAttemptAt: attemptedAt,
+      syncStatus: failedSources.length ? 'partial' : 'ok',
+      failedSources,
       sources: successfulSources
     };
 
@@ -159,8 +179,34 @@ export async function syncRemoteIntel({ fetchFn = fetch, timeoutMs = 7000, stora
     const combined = [...BUNDLED_LIST, ...payload.items];
     setActiveIntel(combined, {
       lastSyncAt: payload.lastSyncAt,
+      lastAttemptAt: payload.lastAttemptAt,
+      syncStatus: payload.syncStatus,
+      failedSources: payload.failedSources,
       sources: ['KIKO demo list', ...successfulSources]
     });
+  } else {
+    const attemptedAt = Date.now();
+    const failed = failedSources.length ? failedSources : INTEL_SOURCES.map((src) => src.name);
+    activeMeta = { ...activeMeta, lastAttemptAt: attemptedAt, syncStatus: 'failed', failedSources: failed };
+    try {
+      const storage = storageArea || (typeof chrome !== 'undefined' && chrome?.storage?.local);
+      if (storage) {
+        const data = await storage.get('kiko_threat_intel');
+        const previous = data?.kiko_threat_intel || {};
+        await storage.set({
+          kiko_threat_intel: {
+            ...previous,
+            items: Array.isArray(previous.items) ? previous.items : [],
+            lastSyncAt: previous.lastSyncAt ?? activeMeta.lastSyncAt,
+            lastAttemptAt: attemptedAt,
+            syncStatus: 'failed',
+            failedSources: failed
+          }
+        });
+      }
+    } catch {
+      // Status remains available in memory until the worker stops.
+    }
   }
 
   return getThreatIntelMeta();

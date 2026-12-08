@@ -33,6 +33,8 @@ All heuristics and threat-list matching run locally on your device. KIKO has no 
 - **Host permissions (`http://*/*`, `https://*/*`):** Needed so KIKO can check whichever sites you choose to visit without sending browsing history anywhere.
 - **Extension list (`management`, optional):** Requested only if you click **Check my extensions** in Settings. If allowed, KIKO keeps a small local record of each extension's id, name and permission names to notice when one gains new access.
 
+You can limit where KIKO runs in Chrome: open `chrome://extensions`, select KIKO's **Details**, then change **Site access** to **On specific sites** or **On select** (sometimes labeled **On click**). Automatic page checks and warnings only run on sites Chrome allows KIKO to access. See [Chrome's site access help](https://support.google.com/chrome/answer/2664769).
+
 See [PRIVACY.md](PRIVACY.md) for the full privacy policy and [STORE_LISTING.md](STORE_LISTING.md) for Chrome Web Store permission justifications.
 
 ## Honest limits
@@ -44,7 +46,8 @@ See [PRIVACY.md](PRIVACY.md) for the full privacy policy and [STORE_LISTING.md](
 
 ## Tests
 
-- **Unit tests:** `npm test` (runs `node --test "tests/*.test.js"`).
+- **Unit tests:** `npm test` (runs Node's built-in test runner).
+- **Release consistency:** `npm run check:release` checks extension file references, the store listing version, and the judge-facing install instructions.
 - **Browser tests (Playwright, `NODE_PATH=$(npm root -g)`):** `scripts/e2e*.cjs`, including `scripts/e2e-demo.cjs` which exercises the `demo/` pages against the loaded extension.
 
 ## Project structure
@@ -54,3 +57,5 @@ See [PRIVACY.md](PRIVACY.md) for the full privacy policy and [STORE_LISTING.md](
 - `scripts/` — Playwright end-to-end tests (`e2e*.cjs`), lab server, and icon helpers
 - `demo/` — Harmless local test scenes (`node demo/serve.cjs`)
 - `PRIVACY.md`, `STORE_LISTING.md` — Privacy policy and Chrome Web Store submission notes
+
+See [docs/RELEASING.md](docs/RELEASING.md) for the release checklist.

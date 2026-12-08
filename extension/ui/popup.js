@@ -237,6 +237,15 @@
   function settingsView() {
     const s = state.settings;
     const meta = state.intelMeta || {};
+    const lastUpdate = meta.lastSyncAt ? new Date(meta.lastSyncAt).toLocaleString() : 'No successful feed update yet';
+    const failedFeeds = (meta.failedSources || []).join(', ');
+    const feedStatus = meta.syncStatus === 'failed'
+      ? `The latest update failed${failedFeeds ? ` for ${failedFeeds}` : ''}. KIKO kept using its last available list.`
+      : meta.syncStatus === 'partial'
+        ? `The latest update was partial${failedFeeds ? `; unavailable feeds: ${failedFeeds}` : ''}. KIKO is using the feeds that updated.`
+        : meta.syncStatus === 'ok'
+          ? 'All threat feeds updated successfully.'
+          : 'KIKO is using its built-in list until a feed update succeeds.';
     const save = async (patch) => { const r = await send({ type: 'save-settings', settings: patch }); state.settings = r.settings; render(); };
     const sel = (opts, value, onchange, label) => h('select', { 'aria-label': label, onchange }, opts.map(([v, t]) => h('option', { value: v, selected: String(value) === String(v) }, t)));
     const quietVal = s.quietStart == null ? 'none' : `${s.quietStart}-${s.quietEnd}`;
@@ -257,9 +266,13 @@
         h('b', {}, 'Threat database'),
         h('p', { class: 'caption' }, `${meta.count ? meta.count.toLocaleString() : 'Active'} threat addresses cached locally.`),
         h('p', { class: 'caption' }, `Sources: ${(meta.sources || ['Bundled list']).join(', ')}`),
+        h('p', { class: 'caption' }, `Last successful feed update: ${lastUpdate}`),
+        h('p', { class: 'caption' }, feedStatus),
         h('button', { class: 'btn ghost', style: 'margin-top:8px', onclick: (e) => syncThreats(e.target) }, isSyncingIntel ? 'Updating\u2026' : 'Update the list now')
       ),
       h('div', { class: 'note' }, 'Checks run on your device. The network is used only to update the scam list and the list of website names, and, if you choose, for the password leak check.'),
+      h('div', { class: 'note' }, 'You can limit which pages KIKO can access in Chrome. Automatic checks only run on sites you allow.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => chrome.tabs.create({ url: 'chrome://extensions' }) }, 'Manage site access')),
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: testTip }, 'Send test tip')),
       tipTestMsg ? h('div', { class: 'note' }, tipTestMsg) : null,
       h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { view = 'password'; render(); } }, 'Check a password')),

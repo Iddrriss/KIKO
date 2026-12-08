@@ -12,6 +12,7 @@ Thanks for helping improve KIKO. Keep changes focused, explain the user impact, 
 ## Local checks
 
 - Run `npm test` for the Node unit suite.
+- Run `npm run check:release` to check manifest paths, the Chrome Web Store version, and the README install steps.
 - For browser-facing changes, load `extension/` unpacked in Chrome and use the safe pages in `demo/`.
 - Browser automation scripts in `scripts/e2e*.cjs` require Playwright and a Chromium build that supports unpacked extensions.
 - Review `git diff` before submitting. Do not include generated browser profiles, downloaded feeds, secrets, or local environment files.
