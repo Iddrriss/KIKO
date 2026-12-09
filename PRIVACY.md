@@ -8,6 +8,7 @@ KIKO ("we", "our", or "the extension") is designed with a **privacy-first, local
 - **Browsing History:** We do NOT collect, store, or transmit your browsing history. All URL analysis and domain checks are performed entirely inside your browser on your local device.
 - **Form Inputs and Passwords:** KIKO **never** reads, intercepts, logs, or transmits passwords, form inputs, credit card details, or sensitive personal data typed into web pages.
 - **Page Words & Content:** KIKO checks the page title and first few headings for urgent scam language, and locally checks the text inside large fixed or absolute overlays for fake security-alert wording. It reads full page text only when a page resembles a fake verification prompt or a copied command looks risky. Page text is never saved or sent over the network.
+- **Tracker Signals:** KIKO checks loaded resource domains against a small, built-in list of known ad and analytics services. This is a domain-based signal: KIKO does not inspect the contents of those requests or determine exactly what data was sent. These checks happen locally; visited resource URLs are not sent to KIKO.
 - **Analytics & Tracking:** KIKO contains zero analytics SDKs, zero tracking pixels, zero telemetry, and zero remote logging endpoints. There is no KIKO backend server.
 
 ### 2. Network Requests That KIKO Makes

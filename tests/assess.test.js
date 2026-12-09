@@ -6,6 +6,7 @@ import '../extension/party.js';
 import { assess, isSerious } from '../extension/lib/assess.js';
 import { lookup, parseFeed } from '../extension/lib/intel.js';
 import { checkUrl } from '../extension/lib/url-checks.js';
+import '../extension/tracker-domains.js';
 
 const run = (url, page = null, list) => assess({ url, intel: lookup(url, list), page });
 
@@ -26,6 +27,21 @@ test('legit site with trackers -> info, never called malicious', () => {
   assert.equal(a.level, 'info');
   assert.equal(a.expression, 'curious');
   assert.ok(!isSerious(a));
+});
+
+test('tracker labels match specific vendor domains, not broad social domains', () => {
+  const identify = globalThis.KikoTrackerDomains.trackerFor;
+  assert.equal(identify('region1.google-analytics.com'), 'Google Analytics');
+  assert.equal(identify('analytics.tiktok.com'), 'TikTok Pixel');
+  assert.equal(identify('www.tiktok.com'), null);
+  assert.equal(identify('www.googletagmanager.com'), null);
+  const a = run('https://example.org/', { trackerCandidates: [
+    { host: 'region1.google-analytics.com', name: identify('region1.google-analytics.com') },
+    { host: 'analytics.tiktok.com', name: identify('analytics.tiktok.com') }
+  ], iframes: [], externalScripts: [] });
+  const finding = a.findings.find((f) => f.id === 'trackers');
+  assert.match(finding.text, /Google Analytics \(region1\.google-analytics\.com\)/);
+  assert.match(finding.text, /TikTok Pixel \(analytics\.tiktok\.com\)/);
 });
 
 test('clean site -> clear, never claims safe, no manufactured warning', () => {

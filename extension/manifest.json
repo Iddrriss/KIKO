@@ -55,6 +55,7 @@
         "mascot.js",
         "kiko-ui.js",
         "clickfix.js",
+        "tracker-domains.js",
         "content.js"
       ],
       "run_at": "document_idle"

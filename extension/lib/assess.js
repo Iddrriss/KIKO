@@ -83,8 +83,8 @@ const COPY = {
   info: {
     expression: 'curious',
     headline: 'Nothing harmful, just so you know...',
-    summary: 'This site uses ads or tracking to follow what you do online. That\'s common and not dangerous on its own.',
-    actions: ['Check what the site collects before you sign up']
+    summary: 'Known ad or analytics services were detected on this page. Their presence alone does not show what information they collected.',
+    actions: ['Review the site\'s privacy choices if you want to limit tracking']
   },
   clear: {
     expression: 'idle',
@@ -165,15 +165,21 @@ function pageFindings(page, host) {
   } else if (foreign.length) {
     add('iframes', 'info', 'info', `${foreign.length} thing${foreign.length > 1 ? 's' : ''} from other websites ${foreign.length > 1 ? 'are' : 'is'} shown here (like videos or maps). That's normal.`);
   }
-  const trackerSet = new Set(Array.isArray(page.trackers) ? page.trackers : []);
+  const trackerServices = new Map();
+  for (const name of Array.isArray(page.trackers) ? page.trackers : []) {
+    if (typeof name === 'string' && name) trackerServices.set(name, new Set());
+  }
   if (Array.isArray(page.trackerCandidates)) {
     for (const c of page.trackerCandidates) {
-      if (c && c.name && c.host && !sameOwner(host, c.host)) trackerSet.add(c.name);
+      if (!c || typeof c.name !== 'string' || !c.name || typeof c.host !== 'string' || !c.host || sameOwner(host, c.host)) continue;
+      if (!trackerServices.has(c.name)) trackerServices.set(c.name, new Set());
+      trackerServices.get(c.name).add(c.host);
     }
   }
-  if (trackerSet.size) {
-    const t = [...trackerSet];
-    add('trackers', 'info', 'info', `${t.length} ad or tracking service${t.length > 1 ? 's follow' : ' follows'} what you do here (${t.slice(0, 3).join(', ')}${t.length > 3 ? ', and more' : ''}).`);
+  if (trackerServices.size) {
+    const details = [...trackerServices].slice(0, 4).map(([name, hosts]) =>
+      hosts.size ? `${name} (${[...hosts].slice(0, 2).join(', ')}${hosts.size > 2 ? ', …' : ''})` : name);
+    add('trackers', 'info', 'info', `Known ad or analytics services detected by resource domain: ${details.join('; ')}${trackerServices.size > 4 ? '; and more' : ''}. KIKO did not inspect what data they sent.`);
   }
   const n = (page.externalScripts || []).filter((h) => typeof h === 'string' && !sameOwner(host, h)).length;
   if (n >= 15) add('many-scripts', 'info', 'info', `This page loads extras from ${n} other websites.`);

@@ -6,21 +6,24 @@
   if (window.__kikoLoaded) return;
   window.__kikoLoaded = true;
 
-  const TRACKERS = {
-    'google-analytics.com': 'Google Analytics', 'googletagmanager.com': 'Google Tag Manager',
-    'doubleclick.net': 'Google Ads', 'googlesyndication.com': 'Google Ads',
-    'facebook.net': 'Meta Pixel', 'connect.facebook.net': 'Meta Pixel',
-    'hotjar.com': 'Hotjar', 'clarity.ms': 'Microsoft Clarity', 'segment.com': 'Segment',
-    'mixpanel.com': 'Mixpanel', 'tiktok.com': 'TikTok Pixel', 'ads-twitter.com': 'X Ads',
-    'criteo.com': 'Criteo', 'taboola.com': 'Taboola', 'outbrain.com': 'Outbrain',
-    'scorecardresearch.com': 'Scorecard Research', 'adnxs.com': 'Xandr Ads'
-  };
-
   const hostOf = (u) => { try { return new URL(u, location.href).hostname.toLowerCase(); } catch { return ''; } };
-  const trackerFor = (h) => {
-    for (const k in TRACKERS) if (h === k || h.endsWith('.' + k)) return TRACKERS[k];
-    return null;
-  };
+  const trackerFor = (h) => window.KikoTrackerDomains?.trackerFor(h) || null;
+
+  function trackerResources() {
+    const found = new Map();
+    // Resource Timing also sees fetch/XHR/beacon resources that have no DOM node.
+    const urls = [
+      ...Array.from(document.querySelectorAll('script[src],img[src],iframe[src]'), (el) => el.src),
+      ...performance.getEntriesByType('resource').map((entry) => entry.name)
+    ];
+    for (const url of urls) {
+      const host = hostOf(url);
+      if (!host || host === location.hostname.toLowerCase()) continue;
+      const name = trackerFor(host);
+      if (name) found.set(`${host}|${name}`, { host, name });
+    }
+    return [...found.values()];
+  }
 
   function isHidden(el) {
     const r = el.getBoundingClientRect();
@@ -105,26 +108,12 @@
 
   function inspect() {
     const here = location.hostname.toLowerCase();
-    const trackerCandidates = [];
-    const seenTrackers = new Set();
+    const trackerCandidates = trackerResources();
     const scripts = new Set();
     for (const s of document.querySelectorAll('script[src]')) {
       const h = hostOf(s.src);
       if (!h || h === here) continue;
       scripts.add(h);
-      const t = trackerFor(h);
-      if (t && !seenTrackers.has(`${h}|${t}`)) {
-        seenTrackers.add(`${h}|${t}`);
-        trackerCandidates.push({ host: h, name: t });
-      }
-    }
-    for (const img of document.querySelectorAll('img[src],iframe[src]')) {
-      const h = hostOf(img.src);
-      const t = h && h !== here ? trackerFor(h) : null;
-      if (t && !seenTrackers.has(`${h}|${t}`)) {
-        seenTrackers.add(`${h}|${t}`);
-        trackerCandidates.push({ host: h, name: t });
-      }
     }
     const iframes = [];
     for (const f of document.querySelectorAll('iframe[src]')) {
@@ -187,9 +176,13 @@
     return v && v.action === 'warn' ? { kind: 'page-instructions', reasons: v.reasons, neutralised: false } : null;
   }
 
-  let timer, reports = 0, observer = null;
+  let timer, reports = 0, observer = null, resourceObserver = null;
   function report(manual) {
-    if (!manual && ++reports > 5) { if (observer) { observer.disconnect(); observer = null; } return; } // busy page: stop watching
+    if (!manual && ++reports > 5) {
+      if (observer) { observer.disconnect(); observer = null; }
+      if (resourceObserver) { resourceObserver.disconnect(); resourceObserver = null; }
+      return;
+    } // busy page: stop watching
     try {
       chrome.runtime.sendMessage({ type: 'page-report', page: inspect(), manual: !!manual });
     } catch { /* extension reloaded; ignore */ }
@@ -385,4 +378,8 @@
   window.addEventListener('load', () => { schedule(1500); setTimeout(() => checkLinks(externalLinks()), 600); });
   observer = new MutationObserver(() => schedule(2500));
   observer.observe(document.documentElement, { childList: true, subtree: true });
+  try {
+    resourceObserver = new PerformanceObserver(() => schedule(800));
+    resourceObserver.observe({ type: 'resource', buffered: true });
+  } catch { /* Resource Timing scan on scheduled reports remains available. */ }
 })();
